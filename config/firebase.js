@@ -3,16 +3,76 @@ const path = require('node:path');
 const { initializeApp, cert, getApps } = require('firebase-admin/app');
 const { APP_CONFIG } = require('../utils/constants');
 
+function normalizePrivateKey(serviceAccount) {
+  if (serviceAccount && typeof serviceAccount.private_key === 'string') {
+    serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+  }
+  return serviceAccount;
+}
+
+function tryParseJson(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function unwrapQuotes(value) {
+  if (
+    (value.startsWith("'") && value.endsWith("'")) ||
+    (value.startsWith('"') && value.endsWith('"'))
+  ) {
+    return value.slice(1, -1).trim();
+  }
+  return value;
+}
+
+/**
+ * Parse a direct JSON string (supporting multi-line pasted JSON and
+ * literal newlines inside quoted values if expanded by an env UI).
+ */
+function parseDirectServiceJson(raw) {
+  const direct = tryParseJson(raw);
+  if (direct && typeof direct === 'object') {
+    return normalizePrivateKey(direct);
+  }
+
+  // Some deploy UIs expand `\n` inside string values into real newlines
+  const escapedControlNewlines = raw.replace(
+    /"([^"\\]*(?:\\.[^"\\]*)*)"/gs,
+    (match) => match.replace(/\r?\n/g, '\\n')
+  );
+  return normalizePrivateKey(JSON.parse(escapedControlNewlines));
+}
+
 /**
  * Load Firebase service account credentials from `FIREBASE_SERVICE_KEY`
- * (either raw JSON or a path to a JSON file), falling back to `serviceAccountKey.json`.
+ * (direct/multi-line JSON, base64-encoded JSON, or a JSON file path),
+ * falling back to `serviceAccountKey.json`.
  * @returns {object}
  */
 function loadServiceAccount() {
-  const configured = (process.env.FIREBASE_SERVICE_KEY || '').trim();
+  const rawEnv = (process.env.FIREBASE_SERVICE_KEY || '').trim();
+  const configured = unwrapQuotes(rawEnv);
 
   if (configured.startsWith('{')) {
-    return JSON.parse(configured);
+    return parseDirectServiceJson(configured);
+  }
+
+  if (configured) {
+    const looksLikeFilePath =
+      configured.endsWith('.json') ||
+      configured.includes('/') ||
+      configured.includes('\\');
+
+    if (!looksLikeFilePath) {
+      const decoded = Buffer.from(configured, 'base64').toString('utf8');
+      const parsed = tryParseJson(decoded);
+      if (parsed && typeof parsed === 'object') {
+        return normalizePrivateKey(parsed);
+      }
+    }
   }
 
   const keyPath = configured
@@ -25,7 +85,7 @@ function loadServiceAccount() {
     throw new Error(`Missing Firebase service account file at ${keyPath}`);
   }
 
-  return JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+  return normalizePrivateKey(JSON.parse(fs.readFileSync(keyPath, 'utf8')));
 }
 
 /**

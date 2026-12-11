@@ -32,9 +32,26 @@ test('loadServiceAccount supports raw JSON, file path, and default serviceAccoun
     }
   });
 
-  // 1. Raw JSON string
-  process.env.FIREBASE_SERVICE_KEY = JSON.stringify({ project_id: 'raw-json-project' });
-  assert.equal(loadServiceAccount().project_id, 'raw-json-project');
+  // 1. Raw JSON string & private_key newline normalization
+  process.env.FIREBASE_SERVICE_KEY = JSON.stringify({
+    project_id: 'raw-json-project',
+    private_key: 'line1\\nline2',
+  });
+  const rawLoaded = loadServiceAccount();
+  assert.equal(rawLoaded.project_id, 'raw-json-project');
+  assert.equal(rawLoaded.private_key, 'line1\nline2');
+
+  // 1b. Pretty-printed / multi-line JSON pasted directly with wrapping quotes
+  process.env.FIREBASE_SERVICE_KEY = `'{\n  "project_id": "multiline-project",\n  "private_key": "lineA\nlineB"\n}'`;
+  const multilineLoaded = loadServiceAccount();
+  assert.equal(multilineLoaded.project_id, 'multiline-project');
+  assert.equal(multilineLoaded.private_key, 'lineA\nlineB');
+
+  // 1c. Base64-encoded JSON
+  process.env.FIREBASE_SERVICE_KEY = Buffer.from(
+    JSON.stringify({ project_id: 'base64-project' })
+  ).toString('base64');
+  assert.equal(loadServiceAccount().project_id, 'base64-project');
 
   // 2. Explicit JSON file path
   const tmpFile = path.join(os.tmpdir(), `studify-sa-${Date.now()}.json`);
