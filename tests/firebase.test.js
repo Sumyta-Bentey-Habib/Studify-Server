@@ -53,6 +53,20 @@ test('loadServiceAccount supports raw JSON, file path, and default serviceAccoun
   ).toString('base64');
   assert.equal(loadServiceAccount().project_id, 'base64-project');
 
+  // 1d. Double-encoded JSON string
+  process.env.FIREBASE_SERVICE_KEY = JSON.stringify(
+    JSON.stringify({ project_id: 'double-encoded-project' })
+  );
+  assert.equal(loadServiceAccount().project_id, 'double-encoded-project');
+
+  // 1e. Legacy FB_SERVICE_KEY fallback
+  process.env.FIREBASE_SERVICE_KEY = '';
+  process.env.FB_SERVICE_KEY = Buffer.from(
+    JSON.stringify({ project_id: 'legacy-fb-key-project' })
+  ).toString('base64');
+  assert.equal(loadServiceAccount().project_id, 'legacy-fb-key-project');
+  delete process.env.FB_SERVICE_KEY;
+
   // 2. Explicit JSON file path
   const tmpFile = path.join(os.tmpdir(), `studify-sa-${Date.now()}.json`);
   fs.writeFileSync(tmpFile, JSON.stringify({ project_id: 'file-path-project' }));

@@ -29,11 +29,14 @@ function unwrapQuotes(value) {
 }
 
 /**
- * Parse a direct JSON string (supporting multi-line pasted JSON and
- * literal newlines inside quoted values if expanded by an env UI).
+ * Parse a direct JSON string (supporting multi-line pasted JSON,
+ * double-encoded JSON strings, and literal newlines inside private_key).
  */
 function parseDirectServiceJson(raw) {
   const direct = tryParseJson(raw);
+  if (typeof direct === 'string') {
+    return parseDirectServiceJson(direct);
+  }
   if (direct && typeof direct === 'object') {
     return normalizePrivateKey(direct);
   }
@@ -47,13 +50,26 @@ function parseDirectServiceJson(raw) {
 }
 
 /**
- * Load Firebase service account credentials from `FIREBASE_SERVICE_KEY`
- * (direct/multi-line JSON, base64-encoded JSON, or a JSON file path),
+ * Load Firebase service account credentials from `FIREBASE_SERVICE_KEY` (or legacy `FB_SERVICE_KEY`),
+ * supporting direct/multi-line JSON, base64-encoded JSON, or a JSON file path,
  * falling back to `serviceAccountKey.json`.
  * @returns {object}
  */
 function loadServiceAccount() {
-  const rawEnv = (process.env.FIREBASE_SERVICE_KEY || '').trim();
+  const rawEnv = (
+    process.env.FIREBASE_SERVICE_KEY ||
+    process.env.FB_SERVICE_KEY ||
+    process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+    ''
+  ).trim();
+
+  if (rawEnv.startsWith('"')) {
+    const unescaped = tryParseJson(rawEnv);
+    if (typeof unescaped === 'string') {
+      return parseDirectServiceJson(unescaped.trim());
+    }
+  }
+
   const configured = unwrapQuotes(rawEnv);
 
   if (configured.startsWith('{')) {
@@ -103,6 +119,19 @@ function initFirebaseAdmin() {
   });
 }
 
-const firebaseApp = initFirebaseAdmin();
+let firebaseApp = null;
+let firebaseInitError = null;
 
-module.exports = { firebaseApp, initFirebaseAdmin, loadServiceAccount };
+try {
+  firebaseApp = initFirebaseAdmin();
+} catch (error) {
+  firebaseInitError = error;
+  console.error('Firebase Admin initialization error:', error.message);
+}
+
+module.exports = {
+  firebaseApp,
+  firebaseInitError,
+  initFirebaseAdmin,
+  loadServiceAccount,
+};
