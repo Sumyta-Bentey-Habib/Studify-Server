@@ -1,70 +1,83 @@
 const { Router } = require('express');
-const { ObjectId } = require('mongodb');
-const { collections } = require('../config/db');
+const { db, collections } = require('../config/db');
 const { verifyFirebaseToken } = require('../middleware/auth');
+const { validateDocId } = require('../middleware/validateId');
+const { USER_ROLES, UPGRADE_STATUS } = require('../utils/constants');
+const {
+  listDocs,
+  findOneByField,
+  createDoc,
+  updateDocById,
+} = require('../utils/firestore');
 
 const router = Router();
 
 // Student: submit an upgrade request
 router.post('/', verifyFirebaseToken, async (req, res) => {
-  const userEmail = req.user.email;
-
-  const user = await collections.users.findOne({ email: userEmail });
+  const user = await findOneByField(collections.users, 'email', req.user.email);
   if (!user) return res.status(404).json({ message: 'User not found' });
 
-  const existing = await collections.upgradeRequests.findOne({
-    userId: user._id.toString(),
-    status: 'pending',
+  const existing = await collections.upgradeRequests
+    .where('userId', '==', user.id)
+    .where('status', '==', UPGRADE_STATUS.PENDING)
+    .limit(1)
+    .get();
+
+  if (!existing.empty) {
+    return res.status(400).json({ message: 'Upgrade request already pending' });
+  }
+
+  const newRequest = await createDoc(collections.upgradeRequests, {
+    userId: user.id,
+    message: req.body?.message || 'No message provided',
+    status: UPGRADE_STATUS.PENDING,
+    createdAt: new Date(),
   });
 
-  if (existing) return res.status(400).json({ message: 'Upgrade request already pending' });
-
-  const newRequest = {
-    userId: user._id.toString(),
-    message: req.body.message || 'No message provided',
-    status: 'pending',
-    createdAt: new Date(),
-  };
-
-  await collections.upgradeRequests.insertOne(newRequest);
-  res.status(201).json({ message: 'Upgrade request submitted', request: newRequest });
+  return res.status(201).json({
+    message: 'Upgrade request submitted',
+    request: newRequest,
+  });
 });
 
 // Admin: list all upgrade requests
 router.get('/', verifyFirebaseToken, async (req, res) => {
-  const requests = await collections.upgradeRequests.find().toArray();
-  res.send(requests);
+  const requests = await listDocs(collections.upgradeRequests);
+  res.json(requests);
 });
 
 // Admin: approve an upgrade request
-router.post('/:id/approve', verifyFirebaseToken, async (req, res) => {
-  const request = await collections.upgradeRequests.findOne({ _id: new ObjectId(req.params.id) });
-  if (!request) return res.status(404).json({ message: 'Upgrade request not found' });
+router.post('/:id/approve', verifyFirebaseToken, validateDocId('upgrade request ID'), async (req, res) => {
+  const requestRef = collections.upgradeRequests.doc(req.params.id);
 
-  await collections.upgradeRequests.updateOne(
-    { _id: new ObjectId(req.params.id) },
-    { $set: { status: 'approved' } }
-  );
+  const result = await db.runTransaction(async (tx) => {
+    const requestSnap = await tx.get(requestRef);
+    if (!requestSnap.exists) return null;
 
-  await collections.users.updateOne(
-    { _id: new ObjectId(request.userId) },
-    { $set: { role: 'mentor' } }
-  );
+    const { userId } = requestSnap.data();
+    const userRef = userId ? collections.users.doc(userId) : null;
+    const userSnap = userRef ? await tx.get(userRef) : null;
 
-  res.send({ message: 'Request approved & user upgraded to mentor.' });
+    tx.update(requestRef, { status: UPGRADE_STATUS.APPROVED });
+    if (userSnap && userSnap.exists) {
+      tx.update(userRef, { role: USER_ROLES.MENTOR });
+    }
+
+    return true;
+  });
+
+  if (!result) return res.status(404).json({ message: 'Upgrade request not found' });
+  return res.json({ message: 'Request approved & user upgraded to mentor.' });
 });
 
 // Admin: reject an upgrade request
-router.post('/:id/reject', verifyFirebaseToken, async (req, res) => {
-  const request = await collections.upgradeRequests.findOne({ _id: new ObjectId(req.params.id) });
-  if (!request) return res.status(404).json({ message: 'Upgrade request not found' });
+router.post('/:id/reject', verifyFirebaseToken, validateDocId('upgrade request ID'), async (req, res) => {
+  const updated = await updateDocById(collections.upgradeRequests, req.params.id, {
+    status: UPGRADE_STATUS.REJECTED,
+  });
+  if (!updated) return res.status(404).json({ message: 'Upgrade request not found' });
 
-  await collections.upgradeRequests.updateOne(
-    { _id: new ObjectId(req.params.id) },
-    { $set: { status: 'rejected' } }
-  );
-
-  res.send({ message: 'Request rejected.' });
+  return res.json({ message: 'Request rejected.' });
 });
 
 module.exports = router;

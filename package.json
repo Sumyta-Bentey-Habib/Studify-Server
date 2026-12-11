@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "typecheck": "node scripts/check.js --syntax",
+    "lint": "node scripts/check.js --lint",
+    "build": "node scripts/check.js --build",
+    "test": "node --test tests/*.test.js"
   },
   "keywords": [],
   "author": "",
@@ -19,15 +22,14 @@
     "express": "^5.1.0",
     "firebase-admin": "^14.5.0",
     "jsonwebtoken": "^9.0.2",
-    "mongodb": "^6.17.0",
     "stripe": "^18.3.0"
   },
   "overrides": {
-  "jsonwebtoken": {
-    "jws": "3.2.3"
-  },
-  "google-gax": {
-    "rimraf": "6.1.4"
+    "jsonwebtoken": {
+      "jws": "3.2.3"
+    },
+    "google-gax": {
+      "rimraf": "6.1.4"
+    }
   }
-}
 }

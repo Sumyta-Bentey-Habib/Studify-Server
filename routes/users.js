@@ -1,52 +1,65 @@
 const { Router } = require('express');
-const { ObjectId } = require('mongodb');
 const { collections } = require('../config/db');
 const { verifyFirebaseToken } = require('../middleware/auth');
+const { validateDocId } = require('../middleware/validateId');
+const { USER_ROLES } = require('../utils/constants');
+const {
+  listDocs,
+  findOneByField,
+  createDoc,
+  updateDocById,
+  deleteDocById,
+} = require('../utils/firestore');
 
 const router = Router();
 
 router.post('/', verifyFirebaseToken, async (req, res) => {
-  const user = req.body;
-  if (!user.name || !user.email) return res.status(400).send({ message: 'Missing name or email' });
+  const { name, email } = req.body || {};
+  if (!name || !email) {
+    return res.status(400).json({ message: 'Missing name or email' });
+  }
 
-  const existing = await collections.users.findOne({ email: user.email });
-  if (existing) return res.status(409).send({ message: 'User already exists' });
+  const existing = await findOneByField(collections.users, 'email', email);
+  if (existing) {
+    return res.status(409).json({ message: 'User already exists' });
+  }
 
-  user.role = 'student'; // always default to student on creation
-  user.createdAt = new Date();
+  const created = await createDoc(collections.users, {
+    ...req.body,
+    role: USER_ROLES.STUDENT, // always default to student on creation
+    createdAt: new Date(),
+  });
 
-  const result = await collections.users.insertOne(user);
-  res.send(result);
+  return res.status(201).json(created);
 });
 
 router.get('/', verifyFirebaseToken, async (req, res) => {
-  const users = await collections.users.find().toArray();
-  res.send(users);
+  const users = await listDocs(collections.users);
+  res.json(users);
 });
 
 router.get('/:email', verifyFirebaseToken, async (req, res) => {
-  const user = await collections.users.findOne({ email: req.params.email });
-  if (!user) return res.status(404).send({ message: 'User not found' });
-  res.send(user);
+  const user = await findOneByField(collections.users, 'email', req.params.email);
+  if (!user) return res.status(404).json({ message: 'User not found' });
+
+  return res.json(user);
 });
 
-router.patch('/:id/role', verifyFirebaseToken, async (req, res) => {
-  const { role } = req.body;
-  if (!role) return res.status(400).send({ message: 'Missing role' });
+router.patch('/:id/role', verifyFirebaseToken, validateDocId('user ID'), async (req, res) => {
+  const { role } = req.body || {};
+  if (!role) return res.status(400).json({ message: 'Missing role' });
 
-  const result = await collections.users.updateOne(
-    { _id: new ObjectId(req.params.id) },
-    { $set: { role } }
-  );
+  const updated = await updateDocById(collections.users, req.params.id, { role });
+  if (!updated) return res.status(404).json({ message: 'User not found' });
 
-  if (result.matchedCount === 0) return res.status(404).send({ message: 'User not found' });
-  res.send({ message: 'Role updated successfully' });
+  return res.json({ message: 'Role updated successfully' });
 });
 
-router.delete('/:id', verifyFirebaseToken, async (req, res) => {
-  const result = await collections.users.deleteOne({ _id: new ObjectId(req.params.id) });
-  if (result.deletedCount === 0) return res.status(404).send({ message: 'User not found' });
-  res.send({ message: 'User deleted successfully' });
+router.delete('/:id', verifyFirebaseToken, validateDocId('user ID'), async (req, res) => {
+  const deleted = await deleteDocById(collections.users, req.params.id);
+  if (!deleted) return res.status(404).json({ message: 'User not found' });
+
+  return res.json({ message: 'User deleted successfully' });
 });
 
 module.exports = router;

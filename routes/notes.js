@@ -1,33 +1,35 @@
 const { Router } = require('express');
-const { ObjectId } = require('mongodb');
 const { collections } = require('../config/db');
 const { verifyFirebaseToken } = require('../middleware/auth');
+const { validateDocId } = require('../middleware/validateId');
+const { findDocsByField, createDoc, deleteDocById } = require('../utils/firestore');
 
 const router = Router();
 
 router.post('/', verifyFirebaseToken, async (req, res) => {
-  const note = req.body;
-  if (!note.title || !note.content) return res.status(400).send({ message: 'Missing required fields' });
+  const { title, content } = req.body || {};
+  if (!title || !content) {
+    return res.status(400).json({ message: 'Missing required fields' });
+  }
 
-  note.userEmail = req.user.email;
-  note.createdAt = new Date();
-
-  const result = await collections.notes.insertOne(note);
-  res.send(result);
+  const created = await createDoc(collections.notes, {
+    ...req.body,
+    userEmail: req.user.email,
+    createdAt: new Date(),
+  });
+  return res.status(201).json(created);
 });
 
 router.get('/', verifyFirebaseToken, async (req, res) => {
-  const notes = await collections.notes.find({ userEmail: req.user.email }).toArray();
-  res.send(notes);
+  const notes = await findDocsByField(collections.notes, 'userEmail', req.user.email);
+  res.json(notes);
 });
 
-router.delete('/:id', verifyFirebaseToken, async (req, res) => {
-  const { id } = req.params;
-  if (!ObjectId.isValid(id)) return res.status(400).send({ message: 'Invalid note ID' });
+router.delete('/:id', verifyFirebaseToken, validateDocId('note ID'), async (req, res) => {
+  const deleted = await deleteDocById(collections.notes, req.params.id);
+  if (!deleted) return res.status(404).json({ message: 'Note not found' });
 
-  const result = await collections.notes.deleteOne({ _id: new ObjectId(id) });
-  if (result.deletedCount === 0) return res.status(404).send({ message: 'Note not found' });
-  res.send({ message: 'Note deleted successfully' });
+  return res.json({ message: 'Note deleted successfully' });
 });
 
 module.exports = router;
