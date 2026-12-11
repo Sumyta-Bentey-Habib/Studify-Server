@@ -1,42 +1,129 @@
+<div align="center">
+
 # Studify Server
 
-Backend API server for **Studify**, built with **Express 5**, **Firebase Admin SDK** (Auth + Cloud Firestore), and **Stripe**.
+**Modular REST API powering the Studify learning platform — built with Express 5, Firebase Auth, Cloud Firestore, and Stripe.**
+
+![Node.js](https://img.shields.io/badge/Node.js-CommonJS-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-5.x-000000?style=for-the-badge&logo=express&logoColor=white)
+![Cloud Firestore](https://img.shields.io/badge/Cloud_Firestore-NoSQL-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)
+![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?style=for-the-badge&logo=stripe&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-Ready-000000?style=for-the-badge&logo=vercel&logoColor=white)
+
+</div>
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology | Purpose |
-| --- | --- | --- |
-| **Runtime** | Node.js (CommonJS) | Server runtime & built-in `node --test` runner |
-| **Web Framework** | Express `^5.1.0` | HTTP routing, JSON parsing, middleware pipeline |
-| **Database** | Cloud Firestore (`firebase-admin` `^14.5.0`) | NoSQL document database & atomic transactions |
-| **Authentication** | Firebase Auth (`firebase-admin/auth`) | Verifies client Firebase Bearer ID tokens |
-| **Payments** | Stripe `^18.3.0` | Checkout session creation & payment verification |
-| **Middleware & Config** | `cors` `^2.8.5`, `dotenv` `^17.2.0` | Cross-origin requests & `.env` configuration |
-| **Deployment** | Vercel (`@vercel/node`) | Serverless Node deployment via `vercel.json` |
+| Layer | Technology | Version | Role |
+| --- | --- | --- | --- |
+| **Runtime** | Node.js (CommonJS) | Built-in `node:test` | App execution, syntax checks, unit/integration tests |
+| **Web Framework** | Express | `^5.1.0` | Routing, JSON middleware, async error propagation |
+| **Database** | Cloud Firestore (`firebase-admin`) | `^14.5.0` | Document persistence & atomic role-upgrade transactions |
+| **Authentication** | Firebase Auth (`firebase-admin/auth`) | `^14.5.0` | Stateless Bearer ID token verification |
+| **Payments** | Stripe SDK | `^18.3.0` | Checkout session creation & payment confirmation |
+| **Utilities** | `cors`, `dotenv` | `^2.8.5` / `^17.2.0` | CORS headers & `.env` loading |
+| **Hosting** | Vercel (`@vercel/node`) | `vercel.json` | Serverless deployment |
 
 ---
 
-## Architecture Diagram
+## System Architecture
 
 ```mermaid
-flowchart LR
-  Client["Studify Client (React / Vite)"] -->|"HTTP + Bearer Token"| Entry["Express Server (index.js)"]
-  Entry --> Logger["Request Logger (utils/logger.js)"]
-  Logger --> Health["Health Check (GET /)"]
-  Logger --> Auth["verifyFirebaseToken (middleware/auth.js)"]
+flowchart TB
+  subgraph Client["Client Layer"]
+    Web["Studify Web App (React + Vite)"]
+  end
 
-  Health -->|"pingFirestore()"| Firestore[("Cloud Firestore")]
-  Auth -->|"getAuth().verifyIdToken()"| FirebaseAuth["Firebase Auth"]
+  subgraph Gateway["Express Gateway (index.js)"]
+    CORS["CORS & JSON Parser"]
+    Log["Terminal Request Logger (utils/logger.js)"]
+    Health["Health Status Page / JSON (GET /)"]
+    Auth["Firebase Token Guard (middleware/auth.js)"]
+    IdGuard["Doc ID Validator (middleware/validateId.js)"]
+    Err["Error & 404 Handler (middleware/errorHandler.js)"]
+  end
 
-  Auth --> Routes["API Routes (/sessions, /notes, /users, ...)"]
-  Entry -->|"Public GET /sessions, /materials"| Routes
+  subgraph Routes["Feature Routers (routes/)"]
+    Public["Public Reads: /sessions, /materials"]
+    Protected["Protected: /notes, /booked-sessions, /student-materials, /users, /upgrade-request"]
+    Pay["Stripe Routes: /create-checkout-session, /verify-payment-session"]
+  end
 
-  Routes --> Helpers["Firestore Helpers (utils/firestore.js)"]
+  subgraph Services["Firebase & External Services"]
+    Helpers["Firestore Helpers (utils/firestore.js)"]
+    Firestore[("Cloud Firestore (studify-749d1)")]
+    FBAuth["Firebase Auth"]
+    Stripe["Stripe Checkout API"]
+  end
+
+  Web -->|"HTTP + Bearer JWT"| CORS --> Log
+  Log --> Health -->|"pingFirestore()"| Firestore
+  Log --> Public --> Helpers
+  Log --> Auth -->|"verifyIdToken()"| FBAuth
+  Auth --> IdGuard --> Protected --> Helpers
+  Auth --> Pay --> Stripe
+  Pay --> Helpers
   Helpers --> Firestore
+  Routes -.->|"Exceptions"| Err
 
-  Routes -->|"Checkout & Verify"| Stripe["Stripe API"]
+  style Client fill:#1e293b,stroke:#38bdf8,color:#f8fafc
+  style Gateway fill:#0f172a,stroke:#6366f1,color:#f8fafc
+  style Routes fill:#1e1b4b,stroke:#a855f7,color:#f8fafc
+  style Services fill:#052e16,stroke:#4ade80,color:#f8fafc
+```
+
+---
+
+## Firestore Data Model
+
+```mermaid
+erDiagram
+  users {
+    string id PK
+    string name
+    string email
+    string role
+    timestamp createdAt
+  }
+  sessions {
+    string id PK
+    string title
+    number fee
+  }
+  bookedSessions {
+    string id PK
+    string sessionId FK
+    string studentEmail
+    boolean paid
+    timestamp bookedAt
+  }
+  upgradeRequests {
+    string id PK
+    string userId FK
+    string message
+    string status
+    timestamp createdAt
+  }
+  notes {
+    string id PK
+    string title
+    string content
+    string userEmail
+    timestamp createdAt
+  }
+  materials {
+    string id PK
+  }
+  studentMaterials {
+    string id PK
+    string userEmail
+    timestamp createdAt
+  }
+
+  users ||--o{ upgradeRequests : "submits"
+  sessions ||--o{ bookedSessions : "booked as"
 ```
 
 ---
