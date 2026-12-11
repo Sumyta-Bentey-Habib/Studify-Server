@@ -1,24 +1,26 @@
 const { Router } = require('express');
-const { ObjectId } = require('mongodb');
 const { collections } = require('../config/db');
 const { verifyFirebaseToken } = require('../middleware/auth');
+const { validateDocId } = require('../middleware/validateId');
+const { listDocs, createDoc, deleteDocById } = require('../utils/firestore');
 
 const router = Router();
 
 router.post('/', verifyFirebaseToken, async (req, res) => {
-  const result = await collections.materials.insertOne(req.body);
-  res.send(result);
+  const created = await createDoc(collections.materials, req.body);
+  res.status(201).json(created);
 });
 
 router.get('/', async (req, res) => {
-  const materials = await collections.materials.find().toArray();
-  res.send(materials);
+  const materials = await listDocs(collections.materials);
+  res.json(materials);
 });
 
-router.delete('/:id', verifyFirebaseToken, async (req, res) => {
-  const result = await collections.materials.deleteOne({ _id: new ObjectId(req.params.id) });
-  if (result.deletedCount === 0) return res.status(404).send({ message: 'Material not found' });
-  res.send({ message: 'Material deleted successfully' });
+router.delete('/:id', verifyFirebaseToken, validateDocId('material ID'), async (req, res) => {
+  const deleted = await deleteDocById(collections.materials, req.params.id);
+  if (!deleted) return res.status(404).json({ message: 'Material not found' });
+
+  return res.json({ message: 'Material deleted successfully' });
 });
 
 module.exports = router;

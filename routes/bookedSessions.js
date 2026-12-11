@@ -1,53 +1,66 @@
 const { Router } = require('express');
-const { ObjectId } = require('mongodb');
 const { collections } = require('../config/db');
 const { verifyFirebaseToken } = require('../middleware/auth');
+const { validateDocId } = require('../middleware/validateId');
+const {
+  findDocsByField,
+  createDoc,
+  updateDocById,
+  deleteDocById,
+} = require('../utils/firestore');
 
 const router = Router();
 
 router.post('/', verifyFirebaseToken, async (req, res) => {
-  const booking = req.body;
+  const { sessionId } = req.body || {};
+  if (!sessionId) {
+    return res.status(400).json({ message: 'Missing sessionId' });
+  }
 
-  if (!booking.sessionId) return res.status(400).send({ message: 'Missing sessionId' });
+  const studentEmail = req.user.email;
+  const existing = await collections.bookedSessions
+    .where('sessionId', '==', sessionId)
+    .where('studentEmail', '==', studentEmail)
+    .limit(1)
+    .get();
 
-  booking.studentEmail = req.user.email;
+  if (!existing.empty) {
+    return res.status(409).json({ message: 'Session already booked by this user' });
+  }
 
-  const existing = await collections.bookedSessions.findOne({
-    sessionId: booking.sessionId,
-    studentEmail: booking.studentEmail,
+  const booking = await createDoc(collections.bookedSessions, {
+    ...req.body,
+    studentEmail,
+    paid: false,
+    bookedAt: new Date(),
   });
 
-  if (existing) return res.status(409).send({ message: 'Session already booked by this user' });
-
-  booking.paid = false;
-  booking.bookedAt = new Date();
-
-  const result = await collections.bookedSessions.insertOne(booking);
-  res.send(result);
+  return res.status(201).json(booking);
 });
 
 router.get('/', verifyFirebaseToken, async (req, res) => {
-  const bookings = await collections.bookedSessions.find({ studentEmail: req.user.email }).toArray();
-  res.send(bookings);
-});
-
-router.patch('/:id/mark-paid', verifyFirebaseToken, async (req, res) => {
-  const { id } = req.params;
-  if (!ObjectId.isValid(id)) return res.status(400).send({ message: 'Invalid booking ID' });
-
-  const result = await collections.bookedSessions.updateOne(
-    { _id: new ObjectId(id) },
-    { $set: { paid: true } }
+  const bookings = await findDocsByField(
+    collections.bookedSessions,
+    'studentEmail',
+    req.user.email
   );
-
-  if (result.matchedCount === 0) return res.status(404).send({ message: 'Booking not found' });
-  res.send({ message: 'Booking marked as paid successfully' });
+  res.json(bookings);
 });
 
-router.delete('/:id', verifyFirebaseToken, async (req, res) => {
-  const result = await collections.bookedSessions.deleteOne({ _id: new ObjectId(req.params.id) });
-  if (result.deletedCount === 0) return res.status(404).send({ message: 'Booked session not found' });
-  res.send({ message: 'Booked session deleted successfully' });
+router.patch('/:id/mark-paid', verifyFirebaseToken, validateDocId('booking ID'), async (req, res) => {
+  const updated = await updateDocById(collections.bookedSessions, req.params.id, {
+    paid: true,
+  });
+  if (!updated) return res.status(404).json({ message: 'Booking not found' });
+
+  return res.json({ message: 'Booking marked as paid successfully' });
+});
+
+router.delete('/:id', verifyFirebaseToken, validateDocId('booking ID'), async (req, res) => {
+  const deleted = await deleteDocById(collections.bookedSessions, req.params.id);
+  if (!deleted) return res.status(404).json({ message: 'Booked session not found' });
+
+  return res.json({ message: 'Booked session deleted successfully' });
 });
 
 module.exports = router;

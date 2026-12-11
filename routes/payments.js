@@ -1,19 +1,31 @@
 const { Router } = require('express');
-const { ObjectId } = require('mongodb');
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const Stripe = require('stripe');
 const { collections } = require('../config/db');
 const { verifyFirebaseToken } = require('../middleware/auth');
+const { isValidDocId, updateDocById } = require('../utils/firestore');
 
 const router = Router();
 
+let stripeClient;
+function getStripeClient() {
+  if (!stripeClient) {
+    if (!process.env.STRIPE_SECRET_KEY) {
+      throw new Error('Missing STRIPE_SECRET_KEY environment variable');
+    }
+    stripeClient = new Stripe(process.env.STRIPE_SECRET_KEY);
+  }
+  return stripeClient;
+}
+
 // Create a Stripe checkout session
 router.post('/create-checkout-session', verifyFirebaseToken, async (req, res) => {
-  const { title, amount, bookedSessionId } = req.body;
+  const { title, amount, bookedSessionId } = req.body || {};
 
   if (!title || !amount || !bookedSessionId) {
     return res.status(400).json({ error: 'Missing title, amount or bookedSessionId' });
   }
 
+  const stripe = getStripeClient();
   const session = await stripe.checkout.sessions.create({
     payment_method_types: ['card'],
     mode: 'payment',
@@ -32,7 +44,7 @@ router.post('/create-checkout-session', verifyFirebaseToken, async (req, res) =>
     client_reference_id: bookedSessionId,
   });
 
-  res.json({ url: session.url });
+  return res.json({ url: session.url });
 });
 
 // Verify a Stripe payment session and mark booking as paid
@@ -40,13 +52,16 @@ router.get('/verify-payment-session', verifyFirebaseToken, async (req, res) => {
   const { sessionId } = req.query;
   if (!sessionId) return res.status(400).json({ paid: false });
 
+  const stripe = getStripeClient();
   const session = await stripe.checkout.sessions.retrieve(sessionId);
 
-  if (session.payment_status === 'paid' && session.client_reference_id) {
-    await collections.bookedSessions.updateOne(
-      { _id: new ObjectId(session.client_reference_id) },
-      { $set: { paid: true } }
-    );
+  if (
+    session.payment_status === 'paid' &&
+    isValidDocId(session.client_reference_id)
+  ) {
+    await updateDocById(collections.bookedSessions, session.client_reference_id, {
+      paid: true,
+    });
     return res.json({ paid: true });
   }
 

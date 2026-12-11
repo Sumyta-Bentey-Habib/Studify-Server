@@ -1,20 +1,26 @@
 const { Router } = require('express');
 const { collections } = require('../config/db');
 const { verifyFirebaseToken } = require('../middleware/auth');
+const { findDocsByField, createDoc } = require('../utils/firestore');
 
 const router = Router();
 
 router.post('/', verifyFirebaseToken, async (req, res) => {
-  const material = req.body;
-  material.userEmail = req.user.email;
-  material.createdAt = new Date();
-  const result = await collections.studentMaterials.insertOne(material);
-  res.send(result);
+  const created = await createDoc(collections.studentMaterials, {
+    ...req.body,
+    userEmail: req.user.email,
+    createdAt: new Date(),
+  });
+  res.status(201).json(created);
 });
 
 router.get('/', verifyFirebaseToken, async (req, res) => {
-  const materials = await collections.studentMaterials.find({ userEmail: req.user.email }).toArray();
-  res.send(materials);
+  const materials = await findDocsByField(
+    collections.studentMaterials,
+    'userEmail',
+    req.user.email
+  );
+  res.json(materials);
 });
 
 module.exports = router;
