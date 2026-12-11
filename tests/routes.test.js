@@ -382,8 +382,17 @@ test('Studify API routes work end-to-end with Firestore layer', async () => {
     body: { title: 'Week 1', content: 'Limits and derivatives' },
   });
   assert.equal(note.status, 201);
+  assert.equal(note.data.acknowledged, true);
+  assert.equal(note.data.insertedId, note.data.id);
+  assert.equal(note.data._id, note.data.id);
 
-  const delNote = await dispatch(app, 'DELETE', `/notes/${note.data.id}`, {
+  const notesList = await dispatch(app, 'GET', '/notes', {
+    token: 'valid-student-token',
+  });
+  assert.equal(notesList.status, 200);
+  assert.equal(notesList.data[0]._id, note.data.id);
+
+  const delNote = await dispatch(app, 'DELETE', `/notes/${note.data._id}`, {
     token: 'valid-student-token',
   });
   assert.equal(delNote.status, 200);

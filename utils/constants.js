@@ -1,5 +1,5 @@
 const APP_CONFIG = Object.freeze({
-  DEFAULT_PORT: 3000,
+  DEFAULT_PORT: 5000,
   DEFAULT_DATABASE_ID: '(default)',
   APP_NAME: 'Studify Server',
   HEALTH_MESSAGE: 'Studify server is running!',
@@ -9,7 +9,15 @@ const APP_CONFIG = Object.freeze({
   SERVER_LISTENING_LABEL: '🚀 Studify server listening on',
   FIRESTORE_CONNECTED_LABEL: '✅ Connected to Firestore',
   FIRESTORE_FAILED_LABEL: '❌ Firestore connection failed:',
+  BOOTSTRAP_ERROR_LABEL: 'Server bootstrap failed',
+  UNHANDLED_REJECTION_LABEL: 'Unhandled Promise Rejection',
+  UNCAUGHT_EXCEPTION_LABEL: 'Uncaught Exception',
   SERVICE_ACCOUNT_FILENAME: 'serviceAccountKey.json',
+});
+
+const PROCESS_EVENTS = Object.freeze({
+  UNHANDLED_REJECTION: 'unhandledRejection',
+  UNCAUGHT_EXCEPTION: 'uncaughtException',
 });
 
 const STATUS_THEME = Object.freeze({
@@ -76,6 +84,7 @@ const HTTP_MESSAGES = Object.freeze({
 
 module.exports = {
   APP_CONFIG,
+  PROCESS_EVENTS,
   STATUS_THEME,
   CONTENT_TYPES,
   HTTP_STATUS,

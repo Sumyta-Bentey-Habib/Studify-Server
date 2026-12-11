@@ -9,10 +9,12 @@ const cors = require('cors');
 const { pingFirestore } = require('./config/db');
 const {
   APP_CONFIG,
+  PROCESS_EVENTS,
   CONTENT_TYPES,
   HTTP_STATUS,
   ROUTE_PATHS,
 } = require('./utils/constants');
+const { logger, requestLogger } = require('./utils/logger');
 const {
   renderStatusPage,
   formatFirestoreLog,
@@ -34,6 +36,7 @@ const PORT = process.env.PORT || APP_CONFIG.DEFAULT_PORT;
 
 app.use(cors());
 app.use(express.json());
+app.use(requestLogger);
 
 app.get(ROUTE_PATHS.ROOT, async (req, res) => {
   const firestore = await pingFirestore();
@@ -71,18 +74,29 @@ async function bootstrap() {
   const firestore = await pingFirestore();
   const logMessage = formatFirestoreLog(firestore);
   if (firestore.pinged) {
-    console.log(logMessage);
+    logger.info(logMessage);
   } else {
-    console.error(logMessage);
+    logger.error(logMessage);
   }
 
   app.listen(PORT, () => {
-    console.log(formatServerListeningLog(PORT));
+    logger.info(formatServerListeningLog(PORT));
   });
 }
 
 if (require.main === module) {
-  bootstrap().catch(console.error);
+  process.on(PROCESS_EVENTS.UNHANDLED_REJECTION, (reason) => {
+    logger.error(APP_CONFIG.UNHANDLED_REJECTION_LABEL, reason);
+  });
+
+  process.on(PROCESS_EVENTS.UNCAUGHT_EXCEPTION, (error) => {
+    logger.error(APP_CONFIG.UNCAUGHT_EXCEPTION_LABEL, error);
+    process.exit(1);
+  });
+
+  bootstrap().catch((error) => {
+    logger.error(APP_CONFIG.BOOTSTRAP_ERROR_LABEL, error);
+  });
 }
 
 module.exports = app;

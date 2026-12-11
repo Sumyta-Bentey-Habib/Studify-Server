@@ -77,7 +77,7 @@ test('normalizeValue converts Date and Firestore-like Timestamp to ISO strings',
   });
 });
 
-test('serializeDoc returns null for missing snapshots and includes id for existing ones', () => {
+test('serializeDoc returns null for missing snapshots and includes id and _id for existing ones', () => {
   assert.equal(serializeDoc({ exists: false }), null);
   assert.deepEqual(
     serializeDoc({
@@ -85,7 +85,7 @@ test('serializeDoc returns null for missing snapshots and includes id for existi
       exists: true,
       data: () => ({ name: 'Physics' }),
     }),
-    { id: 's1', name: 'Physics' }
+    { id: 's1', _id: 's1', name: 'Physics' }
   );
 });
 
@@ -93,11 +93,14 @@ test('CRUD helpers create, read, update, and delete documents properly', async (
   const col = makeMockCollection();
 
   const created = await createDoc(col, { title: 'Chemistry' });
+  assert.equal(created.acknowledged, true);
+  assert.equal(created.insertedId, 'doc-1');
   assert.equal(created.id, 'doc-1');
+  assert.equal(created._id, 'doc-1');
   assert.equal(created.title, 'Chemistry');
 
   const fetched = await getDocById(col, 'doc-1');
-  assert.deepEqual(fetched, { id: 'doc-1', title: 'Chemistry' });
+  assert.deepEqual(fetched, { id: 'doc-1', _id: 'doc-1', title: 'Chemistry' });
 
   assert.equal(await updateDocById(col, 'missing', { title: 'X' }), false);
   assert.equal(await updateDocById(col, 'doc-1', { title: 'Organic Chem' }), true);

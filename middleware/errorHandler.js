@@ -1,4 +1,5 @@
 const { HTTP_MESSAGES } = require('../utils/constants');
+const { logger } = require('../utils/logger');
 
 /**
  * Catch-all handler for unmatched routes.
@@ -11,7 +12,9 @@ function notFoundHandler(req, res) {
  * Centralized Express error-handling middleware.
  */
 function errorHandler(err, req, res, _next) {
-  console.error('Unhandled server error:', err);
+  res.locals.errorStack = err;
+  logger.error(`Unhandled error on ${req.method} ${req.originalUrl || req.url}`, err);
+
   const status = err.statusCode || err.status || 500;
   const message = status >= 500 ? HTTP_MESSAGES.INTERNAL_ERROR : err.message;
   res.status(status).json({ message });

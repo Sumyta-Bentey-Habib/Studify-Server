@@ -50,7 +50,7 @@ function normalizeValue(value) {
 }
 
 /**
- * Convert a Firestore DocumentSnapshot into a plain object with `id`.
+ * Convert a Firestore DocumentSnapshot into a plain object with `id` and `_id`.
  * @param {import('firebase-admin/firestore').DocumentSnapshot} docSnap
  * @returns {object | null}
  */
@@ -58,6 +58,7 @@ function serializeDoc(docSnap) {
   if (!docSnap || !docSnap.exists) return null;
   return {
     id: docSnap.id,
+    _id: docSnap.id,
     ...normalizeValue(docSnap.data()),
   };
 }
@@ -119,6 +120,7 @@ async function findOneByField(collectionRef, field, value) {
 
 /**
  * Create a new document with an auto-generated Firestore ID.
+ * Includes `acknowledged` and `insertedId` alongside `id`/`_id` for client compatibility.
  * @param {import('firebase-admin/firestore').CollectionReference} collectionRef
  * @param {object} data
  * @returns {Promise<object>}
@@ -126,7 +128,10 @@ async function findOneByField(collectionRef, field, value) {
 async function createDoc(collectionRef, data) {
   const docRef = await collectionRef.add(data);
   return {
+    acknowledged: true,
+    insertedId: docRef.id,
     id: docRef.id,
+    _id: docRef.id,
     ...normalizeValue(data),
   };
 }
