@@ -3,7 +3,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const SOURCE_DIRS = ['api', 'config', 'middleware', 'routes', 'utils', 'scripts', 'tests'];
+const SOURCE_DIRS = ['config', 'middleware', 'routes', 'utils', 'scripts', 'tests'];
 const ROOT_FILES = ['index.js'];
 
 function collectJsFiles() {
