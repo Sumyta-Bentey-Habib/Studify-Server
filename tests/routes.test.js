@@ -203,7 +203,9 @@ test('Studify API routes work end-to-end with Firestore layer', async () => {
   const memory = createMemoryDb();
 
   process.env.STRIPE_SECRET_KEY = 'sk_test_mock';
-  process.env.CLIENT_URL = 'http://localhost:5173';
+  process.env.CLIENT_URL = 'https://studify.vercel.app/';
+
+  let lastCheckoutPayload = null;
 
   const originalLoad = Module._load;
   Module._load = function patchedLoad(requestId, parent, isMain) {
@@ -221,8 +223,14 @@ test('Studify API routes work end-to-end with Firestore layer', async () => {
             if (token === 'valid-student-token') {
               return { uid: 'u1', email: 'student@example.com' };
             }
+            if (token === 'valid-mentor-token') {
+              return { uid: 'm1', email: 'mentor@example.com' };
+            }
             if (token === 'valid-admin-token') {
               return { uid: 'a1', email: 'admin@example.com' };
+            }
+            if (token === 'blocked-user-token') {
+              return { uid: 'b1', email: 'blocked@example.com' };
             }
             throw new Error('Invalid token');
           },
@@ -238,6 +246,7 @@ test('Studify API routes work end-to-end with Firestore layer', async () => {
           checkout: {
             sessions: {
               async create(payload) {
+                lastCheckoutPayload = payload;
                 return { url: `https://stripe.test/pay/${payload.client_reference_id}` };
               },
               async retrieve(sessionId) {
@@ -337,6 +346,11 @@ test('Studify API routes work end-to-end with Firestore layer', async () => {
   });
   assert.equal(checkout.status, 200);
   assert.match(checkout.data.url, /stripe\.test/);
+  assert.equal(
+    lastCheckoutPayload.success_url,
+    'https://studify.vercel.app/payment-success?session_id={CHECKOUT_SESSION_ID}'
+  );
+  assert.equal(lastCheckoutPayload.cancel_url, 'https://studify.vercel.app/cancel');
 
   const verified = await dispatch(app, 'GET', '/verify-payment-session?sessionId=cs_paid', {
     token: 'valid-student-token',
@@ -363,7 +377,16 @@ test('Studify API routes work end-to-end with Firestore layer', async () => {
     body: { message: 'Please promote me' },
   });
   assert.equal(upgradeReq.status, 201);
+  assert.equal(upgradeReq.data.request.userName, 'Alice');
+  assert.equal(upgradeReq.data.request.userEmail, 'student@example.com');
   const reqId = upgradeReq.data.request.id;
+
+  const adminList = await dispatch(app, 'GET', '/admin/upgrade-requests', {
+    token: 'valid-admin-token',
+  });
+  assert.equal(adminList.status, 200);
+  assert.equal(adminList.data[0].userName, 'Alice');
+  assert.equal(adminList.data[0].userEmail, 'student@example.com');
 
   const approve = await dispatch(app, 'POST', `/admin/upgrade-requests/${reqId}/approve`, {
     token: 'valid-admin-token',

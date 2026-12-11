@@ -40,6 +40,12 @@ const CONTENT_TYPES = Object.freeze({
 
 const HTTP_STATUS = Object.freeze({
   OK: 200,
+  CREATED: 201,
+  BAD_REQUEST: 400,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
   SERVICE_UNAVAILABLE: 503,
 });
 
@@ -67,9 +73,23 @@ const COLLECTIONS = Object.freeze({
 
 const USER_ROLES = Object.freeze({
   STUDENT: 'student',
+  TUTOR: 'tutor',
   MENTOR: 'mentor',
   ADMIN: 'admin',
 });
+
+const MATERIAL_READ_ROLES = Object.freeze([
+  USER_ROLES.STUDENT,
+  USER_ROLES.TUTOR,
+  USER_ROLES.MENTOR,
+  USER_ROLES.ADMIN,
+]);
+
+const MATERIAL_WRITE_ROLES = Object.freeze([
+  USER_ROLES.TUTOR,
+  USER_ROLES.MENTOR,
+  USER_ROLES.ADMIN,
+]);
 
 const UPGRADE_STATUS = Object.freeze({
   PENDING: 'pending',
@@ -91,6 +111,8 @@ module.exports = {
   ROUTE_PATHS,
   COLLECTIONS,
   USER_ROLES,
+  MATERIAL_READ_ROLES,
+  MATERIAL_WRITE_ROLES,
   UPGRADE_STATUS,
   HTTP_MESSAGES,
 };

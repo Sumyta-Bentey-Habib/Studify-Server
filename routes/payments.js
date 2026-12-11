@@ -17,6 +17,14 @@ function getStripeClient() {
   return stripeClient;
 }
 
+function getClientUrl() {
+  const raw = (process.env.CLIENT_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) {
+    throw new Error('Missing CLIENT_URL environment variable');
+  }
+  return raw;
+}
+
 // Create a Stripe checkout session
 router.post('/create-checkout-session', verifyFirebaseToken, async (req, res) => {
   const { title, amount, bookedSessionId } = req.body || {};
@@ -25,6 +33,7 @@ router.post('/create-checkout-session', verifyFirebaseToken, async (req, res) =>
     return res.status(400).json({ error: 'Missing title, amount or bookedSessionId' });
   }
 
+  const clientUrl = getClientUrl();
   const stripe = getStripeClient();
   const session = await stripe.checkout.sessions.create({
     payment_method_types: ['card'],
@@ -39,8 +48,8 @@ router.post('/create-checkout-session', verifyFirebaseToken, async (req, res) =>
         quantity: 1,
       },
     ],
-    success_url: `${process.env.CLIENT_URL}/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${process.env.CLIENT_URL}/cancel`,
+    success_url: `${clientUrl}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${clientUrl}/cancel`,
     client_reference_id: bookedSessionId,
   });
 

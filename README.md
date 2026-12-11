@@ -254,9 +254,10 @@ Protected routes require `Authorization: Bearer <firebase-id-token>`.
 | | `GET /sessions/:id` | No | Get a single session by ID |
 | | `POST /sessions` | Yes | Create a session |
 | | `DELETE /sessions/:id` | Yes | Delete a session |
-| **Materials** | `GET /materials` | No | List all materials |
-| | `POST /materials` | Yes | Create a material |
-| | `DELETE /materials/:id` | Yes | Delete a material |
+| **Materials** | `GET /materials` | Optional | Public metadata (`hasDriveResource`, `hasExternalResource`, no private links) when unauthenticated; full records when authenticated |
+| | `GET /materials/:id` | Yes (`student`/`tutor`/`mentor`/`admin`) | Get full authorized material details (`404` `{ message: "Material not found" }` if missing) |
+| | `POST /materials` | Yes (`tutor`/`mentor`/`admin`) | Create a material with validated `http(s)://` URLs and creator metadata |
+| | `DELETE /materials/:id` | Yes (`admin` or owning mentor) | Delete a material |
 | **Booked Sessions** | `GET /booked-sessions` | Yes | List bookings for the authenticated student |
 | | `POST /booked-sessions` | Yes | Book a session (prevents duplicate bookings) |
 | | `PATCH /booked-sessions/:id/mark-paid` | Yes | Mark a booking as paid |
@@ -277,6 +278,12 @@ Protected routes require `Authorization: Bearer <firebase-id-token>`.
 | | `POST /admin/upgrade-requests/:id/reject` | Yes | Reject an upgrade request |
 | **Payments** | `POST /create-checkout-session` | Yes | Create a Stripe Checkout session |
 | | `GET /verify-payment-session` | Yes | Verify Stripe payment and mark booking paid |
+
+---
+
+## Resource Delivery & Storage Security
+
+Currently, Studify stores mentor-submitted external URLs (`imageUrl` hosted on ImgBB, `driveLink` on Google Drive, and `otherLink` external URLs) rather than files in a private object bucket (such as Firebase Storage, S3, or R2). Because `GET /materials` strips `driveLink` and `otherLink` for unauthenticated visitors and `GET /materials/:id` requires a verified Firebase ID token, unauthenticated catalog visitors cannot discover those URLs through the API. However, if a mentor pastes a publicly shared Google Drive link, anyone who already possesses that direct URL can still open it in Google Drive unless Drive permissions or private signed-URL object storage are enforced.
 
 ---
 

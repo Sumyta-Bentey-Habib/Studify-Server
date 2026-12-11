@@ -4,7 +4,9 @@ const { verifyFirebaseToken } = require('../middleware/auth');
 const { validateDocId } = require('../middleware/validateId');
 const { USER_ROLES, UPGRADE_STATUS } = require('../utils/constants');
 const {
+  isValidDocId,
   listDocs,
+  getDocById,
   findOneByField,
   createDoc,
   updateDocById,
@@ -29,6 +31,8 @@ router.post('/', verifyFirebaseToken, async (req, res) => {
 
   const newRequest = await createDoc(collections.upgradeRequests, {
     userId: user.id,
+    userName: user.name || null,
+    userEmail: user.email || null,
     message: req.body?.message || 'No message provided',
     status: UPGRADE_STATUS.PENDING,
     createdAt: new Date(),
@@ -40,10 +44,36 @@ router.post('/', verifyFirebaseToken, async (req, res) => {
   });
 });
 
-// Admin: list all upgrade requests
+// Admin: list all upgrade requests with applicant name & email
 router.get('/', verifyFirebaseToken, async (req, res) => {
   const requests = await listDocs(collections.upgradeRequests);
-  res.json(requests);
+  const userIdsToLookup = [
+    ...new Set(
+      requests
+        .filter((item) => item.userId && (!item.userName || !item.userEmail))
+        .map((item) => item.userId)
+    ),
+  ];
+
+  const usersById = new Map();
+  await Promise.all(
+    userIdsToLookup.map(async (userId) => {
+      if (!isValidDocId(userId)) return;
+      const user = await getDocById(collections.users, userId);
+      if (user) usersById.set(userId, user);
+    })
+  );
+
+  const enriched = requests.map((item) => {
+    const user = usersById.get(item.userId);
+    return {
+      ...item,
+      userName: item.userName || user?.name || null,
+      userEmail: item.userEmail || user?.email || null,
+    };
+  });
+
+  res.json(enriched);
 });
 
 // Admin: approve an upgrade request
