@@ -1,14 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const Module = require('node:module');
 
-test('loadServiceAccount supports raw JSON, file path, and default serviceAccountKey.json', (t) => {
+function loadFirebaseHelper() {
   const originalLoad = Module._load;
-  const originalEnv = process.env.FIREBASE_SERVICE_KEY;
-
   Module._load = function patchedLoad(requestId, parent, isMain) {
     if (requestId === 'firebase-admin/app') {
       return {
@@ -21,8 +20,14 @@ test('loadServiceAccount supports raw JSON, file path, and default serviceAccoun
   };
 
   delete require.cache[require.resolve('../config/firebase')];
-  const { loadServiceAccount } = require('../config/firebase');
+  const mod = require('../config/firebase');
   Module._load = originalLoad;
+  return mod;
+}
+
+test('loadServiceAccount supports raw JSON, file path, and default serviceAccountKey.json', (t) => {
+  const originalEnv = process.env.FIREBASE_SERVICE_KEY;
+  const { loadServiceAccount } = loadFirebaseHelper();
 
   t.after(() => {
     if (originalEnv === undefined) {
@@ -81,4 +86,22 @@ test('loadServiceAccount supports raw JSON, file path, and default serviceAccoun
   if (fs.existsSync(defaultPath)) {
     assert.ok(loadServiceAccount().project_id);
   }
+});
+
+test('restorePem repairs flattened, compact-header, and space-separated PEM private keys', () => {
+  const { restorePem } = loadFirebaseHelper();
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const validPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+
+  // Flatten newlines to spaces (common when pasting into env UIs)
+  const flattenedWithSpaces = validPem.replace(/\n/g, ' ').trim();
+  const restoredFromSpaces = restorePem(flattenedWithSpaces);
+  assert.doesNotThrow(() => crypto.createPrivateKey(restoredFromSpaces));
+
+  // Remove newlines altogether inside body & remove spaces in BEGIN header
+  const compactHeaderAndBody = validPem
+    .replace('-----BEGIN PRIVATE KEY-----', '-----BEGINPRIVATEKEY-----')
+    .replace(/\n/g, '');
+  const restoredFromCompact = restorePem(compactHeaderAndBody);
+  assert.doesNotThrow(() => crypto.createPrivateKey(restoredFromCompact));
 });
